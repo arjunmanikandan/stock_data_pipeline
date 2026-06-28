@@ -1,0 +1,55 @@
+{   
+    "BRONZE_LAYER": {
+        "DATABASE_NAME": "STOCK_DB",
+        "SCHEMA_NAME": "BRONZE_LAYER", 
+        "TABLE_NAME": "RAW_FINANCIAL_DATA",
+        "TRANSFORMED_TABLE_NAME": "",
+        "VIEW_NAME": "",
+        "STAGE_NAME": "BRONZE_STAGE",
+        "FILE_FORMAT_NAME": "JSON_FORMAT",
+        "PIPE_NAME": "",
+        "STREAM_NAME": "",
+        "TASK_NAME": ""  
+    },
+
+    "SILVER_LAYER": {
+        "DATABASE_NAME": "STOCK_DB",
+        "SCHEMA_NAME": "SILVER_LAYER", 
+        "TABLE_NAME": "CLEANED_FINANCIAL_DATA",
+        "TRANSFORMED_TABLE_NAME": "FINANCIAL_DATA_WITH_METRICS",
+        "VIEW_NAME": "",
+        "STAGE_NAME": "",
+        "FILE_FORMAT_NAME": "",
+        "PIPE_NAME": "",
+        "STREAM_NAME": "",
+        "TASK_NAME": ""    
+    },
+
+    "GOLD_LAYER": {
+        "DATABASE_NAME": "STOCK_DB",
+        "SCHEMA_NAME": "GOLD_LAYER", 
+        "TABLE_NAME": "STOCK_DATA",
+        "TRANSFORMED_TABLE_NAME": "",
+        "VIEW_NAME": "AI_STOCK_SUMMARY_VW",
+        "STAGE_NAME": "",
+        "FILE_FORMAT_NAME": "",
+        "PIPE_NAME": "",
+        "STREAM_NAME": "",
+        "TASK_NAME": ""  
+    },
+
+
+    "AI_LAYER":{
+        "DATABASE_NAME": "STOCK_DB",
+        "SCHEMA_NAME": "DEVELOPMENT_LAYER", 
+        "TABLE_NAME": "AI_STOCK_ANALYSIS",
+        "TRANSFORMED_TABLE_NAME": "",
+        "VIEW_NAME": "",
+        "STAGE_NAME": "",
+        "FILE_FORMAT_NAME": "",
+        "PIPE_NAME": "",
+        "STREAM_NAME": "",
+        "TASK_NAME": ""  
+
+    }
+}
