@@ -1,4 +1,5 @@
 from pathlib import Path
+import uuid
 import requests
 from dotenv import load_dotenv
 import os
@@ -42,23 +43,36 @@ def fetch_stock_data(symbol):
         symbol: Stock ticker symbol
         
     Returns:
-        JSON response with stock data
+        JSON response with stock data, or None if the symbol cannot be fetched.
     """
-    url = os.getenv("ALPHA_VANTAGE_URL").replace("demo", os.getenv("ALPHA_VANTAGE_KEY")).replace("IBM", symbol)
-    response = requests.get(url)
-    time.sleep(int(os.getenv("API_REQUEST_DELAY", "12")))
-    response_json = response.json()
-    if response.status_code == 200:
-        if isinstance(response_json, dict) and any(key in response_json for key in ["Information", "Note", "Error Message"]):
-            logging.warning(f"Alpha Vantage returned a warning for {symbol}: {response_json}")
-            return response_json
-        response_json = dict(response_json)
-        response_json["Source"] = "Alpha Vantage"
-        response_json["RawDataIngestedAt"] = datetime.now().isoformat()
-        return response_json
-    else:
-        logging.error(f'Failed to fetch data for {symbol}: {response.status_code}')
-        raise Exception(f'Failed to fetch data for {symbol}: {response.status_code}')
+    max_retries = int(os.getenv("MAX_RETRIES"))
+    for attempt in range(1, max_retries + 1):
+        try:
+            logging.info(f"Fetching data for {symbol}: attempt {attempt}/{max_retries}")
+            url = os.getenv("ALPHA_VANTAGE_URL").replace("demo", os.getenv("ALPHA_VANTAGE_KEY")).replace("IBM", symbol)
+            response = requests.get(url)
+            response_json = response.json()
+            if response.status_code == 200 and len(response_json) > 0:
+                if isinstance(response_json, dict) and any(key in response_json for key in ["Information", "Note", "Error Message"]):
+                    logging.warning(f"Alpha Vantage returned a warning for {symbol}: {response_json}")
+                else:
+                    response_json = dict(response_json)
+                    response_json["Source"] = "Alpha Vantage"
+                    response_json["RawDataIngestedAt"] = datetime.now().isoformat()
+                    return response_json
+            else:
+                logging.warning(f"Alpha Vantage returned unexpected status for {symbol}: {response.status_code}")
+        except Exception as e:
+            logging.error(f"Error occurred while fetching data for {symbol} on attempt {attempt}: {e}")
+
+        if attempt < max_retries:
+            delay = int(os.getenv("API_REQUEST_DELAY", "13")) * (2 ** (attempt - 1))
+            logging.warning(f"Retrying {symbol} in {delay}s...")
+            time.sleep(delay)
+            logging.info(f"--- Retry attempt {attempt+1} starting for {symbol} ---")
+        else:
+            logging.error(f"Max retries reached for {symbol}; skipping symbol.")
+            return None
 
 
 def read_tickers_from_csv(file_path):
@@ -74,46 +88,32 @@ def read_tickers_from_csv(file_path):
     df = pd.read_csv(file_path)
     return df['TICKER'].tolist()
 
-
-def cleaned_json_data(consolidated_financial_stock_metrics):
+def generate_batch_id():
     """
-    Remove unnecessary metadata from raw JSON data and save cleaned data.
+    Generate a unique batch ID using UUID4.
+    To identify each batch of stock data fetched, a unique batch ID is generated using the UUID4 algorithm. 
+    This ensures that each batch can be uniquely identified and tracked throughout the data pipeline.
+    """
+    return str(uuid.uuid4().hex[:8]) 
+
+
+def generate_batch_stock_ndjson(consolidated_financial_stock_metrics, batch_id):
+    """
+    Generate NDJSON file for a batch of stock metrics.
+
+    """
+    current_time_stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+
+    target_dir = Path(resolve_file_path(os.getenv("RAW_STOCK_DATA_DIR_PATH")))
+    target_dir.mkdir(parents=True, exist_ok=True)
+    target_file_path = target_dir / f"stocks_{batch_id}_{current_time_stamp}.ndjson"
     
-    Args:
-        consolidated_financial_stock_metrics: List of raw metric dictionaries
-    """
-    cleaned_metrics = []
-    for stock_metric in consolidated_financial_stock_metrics:
-        if isinstance(stock_metric, dict) and 'Information' in stock_metric:
-            logging.warning(f"Skipping ticker due to API warning/info: {stock_metric.get('Information')}")
-            continue
-        if isinstance(stock_metric, dict):
-            stock_metric.setdefault("Source", "Alpha Vantage")
-            stock_metric.setdefault("RawDataIngestedAt", datetime.now().isoformat())
-        cleaned_metrics.append(stock_metric)
-
-    output_file = BASE_DIR / 'cleaned_financial_stock_metrics.json'
-    logging.info(f"Writing cleaned JSON to {output_file}")
-    with open(output_file, 'w') as file:
-        json.dump(cleaned_metrics, file, indent=4)
-
-
-def convert_json_to_ndjson():
-    """
-    Convert large JSON array file to NDJSON format for efficient processing.
-    """
-    input_file = BASE_DIR / "cleaned_financial_stock_metrics.json"
-    output_file = BASE_DIR / "financial_stock_metrics.ndjson"
-
-    logging.info(f"Converting JSON to NDJSON: {input_file} -> {output_file}")
-    
-    with open(input_file, "rb") as infile, open(output_file, "w") as outfile:
-        # ijson processes file incrementally, avoiding memory overload
-        items = ijson.items(infile, "item")
-        for item in items:
-            outfile.write(json.dumps(item) + "\n")
-    
-    logging.info(f"NDJSON conversion completed: {output_file}")
+    with open(target_file_path, 'w') as f:
+        for stock_metric in consolidated_financial_stock_metrics:
+            stock_metric["BatchID"] = batch_id
+            stock_metric["BatchTimestamp"] = datetime.now().isoformat()
+            json.dump(stock_metric, f)
+            f.write('\n')
 
 
 if __name__ == "__main__":
@@ -132,22 +132,26 @@ if __name__ == "__main__":
         
         for ticker in tickers:
             stock_data = fetch_stock_data(ticker)
+            if stock_data is None:
+                logging.warning(f"Skipping {ticker} because no valid data was returned")
+                continue
             consolidated_financial_stock_metrics.append(stock_data)
         
         end_time = datetime.now()
         logging.info(f"Finished fetching stock data... {end_time}")
         logging.info(f"Duration of data fetching: {(end_time - start_time).total_seconds()} seconds")
         logging.info(f"Total stocks fetched: {len(consolidated_financial_stock_metrics)}")
-        logging.info("Some stocks are not fetched due to API rate limits")
-        # Stocks that fail to fetch contain an 'Information' key with the corresponding API error message.
-        # These entries are filtered out from consolidated_financial_stock_metrics.
-        cleaned_json_data(consolidated_financial_stock_metrics)
-        #financial_stock_metrics.ndjson is the final file that will be loaded into the snowflake stage, 
-        #it is a newline-delimited JSON file where each line is a separate JSON object.
-        convert_json_to_ndjson()
+        logging.info("Some stocks are not fetched due to API rate limits or repeated warnings")
+
+        if consolidated_financial_stock_metrics:
+            generate_batch_stock_ndjson(consolidated_financial_stock_metrics, generate_batch_id())
+        else:
+            logging.warning("No stock metrics were written because all symbols failed to fetch.")
+
 
     except Exception as e:
         logging.error(f"An error occurred: {e}") 
     
     finally:
         logging.info("Stock data pipeline execution completed")
+        
