@@ -23,7 +23,7 @@ BASE_DIR = Path(__file__).resolve().parent
 load_dotenv(dotenv_path=BASE_DIR / 'config.env')
 
 # Load file paths from config.env
-tickers_csv_path = BASE_DIR / os.getenv("TICKERS_CSV_PATH")
+tickers_csv_path = BASE_DIR / os.getenv("AI_TICKERS_CSV_PATH")
 
 # Define the income_metrics we want to extract
 income_metrics = [
@@ -117,7 +117,7 @@ def extract_financial_data():
             raise FileNotFoundError(f"Tickers file not found: {tickers_csv_path}")
         
         tickers_df = pd.read_csv(tickers_csv_path, header=0)
-        tickers = tickers_df["TICKER"].tolist()
+        tickers = tickers_df["SYMBOL"].tolist()
 
         for ticker in tickers:
             try:
