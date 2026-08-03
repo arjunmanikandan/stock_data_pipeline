@@ -62,8 +62,13 @@ if __name__ == "__main__":
     snf_client.bronze_layer_object_creation(snf_objects)
     snf_client.silver_layer_object_creation(snf_objects)
     snf_client.gold_layer_object_creation(snf_objects, config)
+
     # Execute only once since it is a dynamic table in the gold layer and it will be 
     # updated with the new metrics in the silver layer``
+
+    # Extracted unique tickers from the gold layer and export them to a CSV file
+    snf_client.export_unique_gold_layer_tickers(snf_objects)
+
     snf_client.add_ai_stock_summaries(snf_objects)
     snf_client.close_session()
     logging.info("Snowflake pipeline completed")
